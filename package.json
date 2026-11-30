@@ -3,11 +3,16 @@
   "version": "0.1.0",
   "description": "",
   "scripts": {
-    "test": "./test"
+    "test": "node --test",
+    "build": "esbuild src/cli.js --bundle --platform=node --format=cjs --outfile=dist/mycli.cjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "postject": "1.0.0-alpha.6"
+  }
 }
