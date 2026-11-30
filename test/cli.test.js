@@ -32,3 +32,21 @@ test('CLI exits successfully for a valid greet command', () => {
     assert.strictEqual(processResult.stderr, '')
     assert.strictEqual(processResult.stdout, 'HELLO, ALICE!\nHELLO, ALICE!\nHELLO, ALICE!\n')
 })
+
+test('CLI displays help successfully', () => {
+    const processResult = spawnSync(
+        process.execPath,
+        [
+            'src/cli.js',
+            'help'
+        ],
+        { encoding: 'utf-8'}
+    )
+
+    assert.strictEqual(processResult.status, 0)
+    assert.strictEqual(processResult.stderr, '')
+    assert.match(processResult.stdout, /Usage:/)
+    assert.match(processResult.stdout, /greet <name>/)
+    assert.match(processResult.stdout, /--uppercase/ )
+
+})

@@ -32,3 +32,18 @@ test('Rejects an unsoported command', () => {
         expected
     )
 })
+
+test('Rejects inherited object properties as commands', () => {
+    const input = {
+        command: 'toString',
+        args: [],
+        options: {}
+    }
+
+    const expected = /Unknown command: toString/
+
+    assert.throws(
+        () => dispatch(input),
+        expected
+    )
+})
