@@ -1,12 +1,12 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from "node:fs"
+import { spawnSync } from 'node:child_process'
 
 class PackagingError extends Error {
     constructor(message) {
-        super(message)
+        super(`Packaging failed: ${message}`)
         this.name = this.constructor.name
-        this.message = `Packaging failed: ${message}`
         this.code = 'PACKAGING_ERROR'
     }
 }
@@ -15,13 +15,14 @@ const SCRIPT_PATH = fileURLToPath(import.meta.url)
 const SCRIPT_DIR = path.dirname(SCRIPT_PATH)
 const PROJECT_ROOT = path.resolve(SCRIPT_DIR, '..')
 
-const EXECUTABLE_PATH = path.resolve(SCRIPT_DIR, '..', 'dist', 'mycli.exe')
-const RELEASES_DIR = path.resolve(SCRIPT_DIR, '..', 'releases')
+const EXECUTABLE_PATH = path.resolve(PROJECT_ROOT, 'dist', 'mycli.exe')
+const RELEASES_DIR = path.resolve(PROJECT_ROOT, 'releases')
 const STAGING_ROOT = path.resolve(RELEASES_DIR, 'staging')
 
 const PACKAGE_JSON_PATH = path.resolve(PROJECT_ROOT, 'package.json')
 
-const releaseMetadata = getReleaseMetadata()
+const COMPRESSION_SCRIPT_PATH = path.resolve(SCRIPT_DIR, 'compress-release.ps1')
+
 
 function getPackageJsonInfo() {
     const raw = fs.readFileSync(PACKAGE_JSON_PATH, 'utf-8')
@@ -82,27 +83,124 @@ function validateExecutable(execPath) {
     }
 }
 
-function prepareStagingDir(stagingDir) {
-    if (fs.existsSync(stagingDir)) {
+function validateStagingPath(stagingRoot, targetDir, releaseName) {
+    if (
+        !path.isAbsolute(stagingRoot) ||
+        !path.isAbsolute(targetDir)
+    ) {
+        throw new PackagingError(
+            'Staging paths must be absolute'
+        )
+    }
+    const relativePath = path.relative(stagingRoot, targetDir)
+
+    // Do not delete the staging root
+    if (relativePath === "") {
+        throw new PackagingError(
+            "Cannot modify the staging root itself."
+        )
+    }
+
+    // Do not delete the staging root or any parent directories
+    if (relativePath === ".." || relativePath.startsWith(`..${path.sep}`)) {
+        throw new PackagingError(
+            "Target is outside the staging root"
+        )
+    }
+
+    // Do not allow absolute paths to avoid accidental deletion of important files
+    if (path.isAbsolute(relativePath)) {
+        throw new PackagingError(
+            "Target is outside the staging drive"
+        )
+    }
+
+    // Do not allow nested directories to avoid accidental deletion of important files
+    if (relativePath.includes(path.sep)) {
+    throw new PackagingError(
+        'Target must be a direct child of the staging root'
+        )
+    }
+
+    // if the target directory name does not match the expected release name, throw an error
+    if (relativePath !== releaseName) {
+        throw new PackagingError(
+            'Target does not match the expected release name'
+        )
+    }
+}
+
+function prepareVersionSpecificDir(targetDir,versionDir) {
+    validateStagingPath(STAGING_ROOT, targetDir, versionDir)
+   
+    if (fs.existsSync(targetDir)) {
+
         fs.rmSync(
-            stagingDir, 
+            targetDir, 
             {recursive: true, force: true}
         )
     }
 
-    fs.mkdirSync(stagingDir, { recursive: true })
+    fs.mkdirSync(targetDir, { recursive: true })
+
+    return targetDir
 }
 
-function copyReleaseFiles(execPath, stagingPath) {
-    validateExecutable(execPath)
-    prepareStagingDir(stagingPath)
-
-    const destinationFilePath = path.join(stagingPath, path.basename(execPath))
+function copyReleaseFiles(execPath, releasePath) {
+    const destinationFilePath = path.join(releasePath, path.basename(execPath))
 
     fs.copyFileSync(execPath, destinationFilePath)
 }
 
-copyReleaseFiles(EXECUTABLE_PATH, STAGING_ROOT)
+function createReleaseArchive(stagingPath, archivePath) {
+    const result = spawnSync(
+        'powershell.exe',
+        [
+            '-NoProfile',
+            '-NonInteractive',
+            '-File',
+            COMPRESSION_SCRIPT_PATH,
+            '-SourcePath',
+            stagingPath,
+            '-DestinationPath',
+            archivePath
+        ],
+        {
+            encoding: 'utf-8',
+            cwd: PROJECT_ROOT
+        }
+    )
 
-displayReleaseMetadata(releaseMetadata)
-console.log(constructReleaseName(releaseMetadata))
+    if (result.error) {
+        throw new PackagingError(`Process failed with error: ${result.error}`)
+    }
+
+    if (result.signa) {
+        throw new PackagingError(`Abnormal termination with signa: ${result.signa}`)
+    }
+
+    if (result.status !== 0) {
+        throw new PackagingError(`Compression failed with exit code: ${result.status}\n Error: ${result.error ? result.error : 'Undefined error'}`)
+    }
+
+    console.log(`Release archive created successfully at: ${archivePath}`)
+}
+
+
+function main() {
+
+    const releaseMetadata = getReleaseMetadata()
+
+    validateExecutable(EXECUTABLE_PATH)
+
+    const releaseName = constructReleaseName(releaseMetadata)
+    const targetDir = path.resolve(STAGING_ROOT, releaseName)
+    const releaseVersionDir = prepareVersionSpecificDir(targetDir, releaseName)
+    copyReleaseFiles(EXECUTABLE_PATH, releaseVersionDir)
+    const archiveDestinationPath = path.resolve(RELEASES_DIR, `${releaseName}.zip`)
+    createReleaseArchive(releaseVersionDir, archiveDestinationPath)
+    displayReleaseMetadata(releaseMetadata)
+}
+
+
+main()
