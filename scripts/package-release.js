@@ -21,7 +21,7 @@ const STAGING_ROOT = path.resolve(RELEASES_DIR, 'staging')
 
 const PACKAGE_JSON_PATH = path.resolve(PROJECT_ROOT, 'package.json')
 
-const COMPRESSION_SCRIPT_PATH = path.resolve(SCRIPT_DIR, 'compress-release.ps1')
+const COMPRESSION_SCRIPT_PATH =  path.resolve(SCRIPT_DIR, 'compress-release.ps1')
 
 
 function getPackageJsonInfo() {
@@ -175,15 +175,28 @@ function createReleaseArchive(stagingPath, archivePath) {
         throw new PackagingError(`Process failed with error: ${result.error}`)
     }
 
-    if (result.signa) {
-        throw new PackagingError(`Abnormal termination with signa: ${result.signa}`)
+    if (result.signal) {
+        throw new PackagingError(`Abnormal termination with signal: ${result.signal}`)
     }
 
     if (result.status !== 0) {
-        throw new PackagingError(`Compression failed with exit code: ${result.status}\n Error: ${result.error ? result.error : 'Undefined error'}`)
+        throw new PackagingError(`Compression failed with exit code: ${result.status}\n Error: ${result.stderr?.trim() || 'No error message provided'}`)
     }
 
     console.log(`Release archive created successfully at: ${archivePath}`)
+}
+
+function createTemporaryWorkspace(parentDir) {
+    if (!fs.existsSync(parentDir)) {
+        throw new PackagingError(`Parent directory does not exist: ${parentDir}`)
+    }
+
+    const tempDirPath = path.join(parentDir, '.packaging-')
+
+    const tempDir = fs.mkdtempSync(tempDirPath)
+
+    return tempDir
+
 }
 
 
@@ -196,9 +209,15 @@ function main() {
     const releaseName = constructReleaseName(releaseMetadata)
     const targetDir = path.resolve(STAGING_ROOT, releaseName)
     const releaseVersionDir = prepareVersionSpecificDir(targetDir, releaseName)
+
     copyReleaseFiles(EXECUTABLE_PATH, releaseVersionDir)
+
     const archiveDestinationPath = path.resolve(RELEASES_DIR, `${releaseName}.zip`)
-    createReleaseArchive(releaseVersionDir, archiveDestinationPath)
+
+    const tempWorkspace = createTemporaryWorkspace(RELEASES_DIR)
+    const tempArchivePath = path.join(tempWorkspace, `${releaseName}.zip`)
+    createReleaseArchive(releaseVersionDir, tempArchivePath)
+
     displayReleaseMetadata(releaseMetadata)
 }
 
