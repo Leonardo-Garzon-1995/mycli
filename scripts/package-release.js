@@ -167,7 +167,8 @@ function createReleaseArchive(stagingPath, archivePath) {
         ],
         {
             encoding: 'utf-8',
-            cwd: PROJECT_ROOT
+            cwd: PROJECT_ROOT,
+            timeout: 10000 // 10 seconds
         }
     )
 
