@@ -4,8 +4,8 @@ import fs from "node:fs"
 import { spawnSync } from 'node:child_process'
 
 class PackagingError extends Error {
-    constructor(message) {
-        super(`Packaging failed: ${message}`)
+    constructor(message, options) {
+        super(`Packaging failed: ${message}`, options)
         this.name = this.constructor.name
         this.code = 'PACKAGING_ERROR'
     }
@@ -168,7 +168,7 @@ function createReleaseArchive(stagingPath, archivePath) {
         {
             encoding: 'utf-8',
             cwd: PROJECT_ROOT,
-            timeout: 10000 // 10 seconds
+            timeout: 60000
         }
     )
 
@@ -200,6 +200,45 @@ function createTemporaryWorkspace(parentDir) {
 
 }
 
+function validatePublicationPaths(temporaryArchivePath, publishedArchivePath) {
+    if (typeof temporaryArchivePath !== 'string' || typeof publishedArchivePath !== 'string') {
+        throw new PackagingError(`The paths must be of type 'string'.`)
+    }
+
+    if (temporaryArchivePath.trim().length <= 0 || publishedArchivePath.trim().length <= 0) {
+        throw new PackagingError('The paths must not be empty.')
+    }
+
+    if (!path.isAbsolute(temporaryArchivePath)) {
+        throw new PackagingError(`The temporary archive path must be an absolute path. Receieved: ${temporaryArchivePath}`)
+    }
+    if (!path.isAbsolute(publishedArchivePath)) {
+        throw new PackagingError(`The published archive path must be an absolute path. Received: ${publishedArchivePath}`)
+    }
+
+    if (path.relative(temporaryArchivePath, publishedArchivePath) === "") {
+        throw new PackagingError(
+            `Both paths are equivalent.\n temporary archive path: ${temporaryArchivePath}\n published archive path: ${publishedArchivePath}`
+        )
+    }
+
+    let sourceMetadata
+
+    try {
+        sourceMetadata = fs.lstatSync(temporaryArchivePath)
+
+    } catch (error) {
+        throw new PackagingError('Metadata check of source file failed.', {cause: error})
+    }
+
+    if (!sourceMetadata.isFile()) {
+        throw new PackagingError('The given source is not a regular file.')
+    }
+
+    if (sourceMetadata.size <= 0) {
+        throw new PackagingError('The source file seems to be empty')
+    }
+}
 
 function main() {
 
