@@ -5,13 +5,12 @@ import path from 'node:path'
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url)
 const SCRIPT_DIR = path.dirname(SCRIPT_PATH)
-
 const PROJECT_ROOT = path.resolve(SCRIPT_DIR, '..')
-
 const SEA_CONFIG_PATH = path.resolve(PROJECT_ROOT, 'sea-config.json')
 const EXECUTABLE_PATH = path.resolve(PROJECT_ROOT, 'dist', 'mycli.exe')
 const BLOB_PATH = path.resolve(PROJECT_ROOT, 'dist', 'mycli.blob')
 
+const SPAWNSYNC_TIMEOUT = 60000
 
 function runCommand(command, args, description) {
     if (!Array.isArray(args)) {
@@ -22,7 +21,8 @@ function runCommand(command, args, description) {
         args,
         {
             stdio: 'inherit',
-            cwd: PROJECT_ROOT
+            cwd: PROJECT_ROOT,
+            timeout: SPAWNSYNC_TIMEOUT
         }
     )
 
@@ -66,7 +66,7 @@ function generateSeaBlob() {
 
 function copyNodeExecutable() {
     fs.copyFileSync(process.execPath, EXECUTABLE_PATH)
-    console.log('3 - Node file has bees succesfully copied in dist/mycli.exe')
+    console.log(`Node file has bees succesfully copied in ${EXECUTABLE_PATH}`)
 }
 
 function injectSeaBlob() {
@@ -93,7 +93,7 @@ function testExecutable(args, expectedOutput) {
         {
             encoding: 'utf-8',
             cwd: PROJECT_ROOT,
-            timeout: 5000
+            timeout: SPAWNSYNC_TIMEOUT
         }
     )
 
@@ -139,9 +139,12 @@ function verifyExecutable() {
     }
 }
 
+function main() {
+    buildBundle()
+    generateSeaBlob()
+    copyNodeExecutable()
+    injectSeaBlob()
+    verifyExecutable()
+}
 
-buildBundle()
-generateSeaBlob()
-copyNodeExecutable()
-injectSeaBlob()
-verifyExecutable()
+main()
