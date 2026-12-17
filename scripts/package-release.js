@@ -14,13 +14,10 @@ class PackagingError extends Error {
 const SCRIPT_PATH = fileURLToPath(import.meta.url)
 const SCRIPT_DIR = path.dirname(SCRIPT_PATH)
 const PROJECT_ROOT = path.resolve(SCRIPT_DIR, '..')
-
 const EXECUTABLE_PATH = path.resolve(PROJECT_ROOT, 'dist', 'mycli.exe')
 const RELEASES_DIR = path.resolve(PROJECT_ROOT, 'releases')
 const STAGING_ROOT = path.resolve(RELEASES_DIR, 'staging')
-
 const PACKAGE_JSON_PATH = path.resolve(PROJECT_ROOT, 'package.json')
-
 const COMPRESSION_SCRIPT_PATH =  path.resolve(SCRIPT_DIR, 'compress-release.ps1')
 
 
@@ -184,7 +181,7 @@ function createReleaseArchive(stagingPath, archivePath) {
         throw new PackagingError(`Compression failed with exit code: ${result.status}\n Error: ${result.stderr?.trim() || 'No error message provided'}`)
     }
 
-    console.log(`Release archive created successfully at: ${archivePath}`)
+    console.log(`Temporary archive created successfully at: ${archivePath}`)
 }
 
 function createTemporaryWorkspace(parentDir) {
@@ -240,6 +237,21 @@ function validatePublicationPaths(temporaryArchivePath, publishedArchivePath) {
     }
 }
 
+function publishReleaseArchive(temporaryArchive, publishedArchive) {
+    validatePublicationPaths(temporaryArchive, publishedArchive)
+
+    try {
+        fs.renameSync(temporaryArchive, publishedArchive)
+    } catch (error) {
+        throw new PackagingError(
+             `Failed to publish release archive at: ${publishedArchive}`,
+            { cause: error }
+        )
+    }
+}
+
+
+
 function main() {
 
     const releaseMetadata = getReleaseMetadata()
@@ -256,10 +268,15 @@ function main() {
 
     const tempWorkspace = createTemporaryWorkspace(RELEASES_DIR)
     const tempArchivePath = path.join(tempWorkspace, `${releaseName}.zip`)
+
+    const nonexistantPath = path.join(tempWorkspace, 'nonexistantDir')
     createReleaseArchive(releaseVersionDir, tempArchivePath)
+    publishReleaseArchive(tempArchivePath, archiveDestinationPath)
+
+    console.log(`\x1b[32mRelease archive published successfully.\x1b[0m`)
+
 
     displayReleaseMetadata(releaseMetadata)
 }
-
 
 main()
