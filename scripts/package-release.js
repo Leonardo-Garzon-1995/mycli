@@ -197,6 +197,58 @@ function createTemporaryWorkspace(parentDir) {
 
 }
 
+function validateTemporaryWorkspacePath(workspacePath) {
+    if (typeof workspacePath !== 'string' || workspacePath.trim().length === 0) {
+        throw new PackagingError('Workspace path must not be an empty string.')
+    }
+
+    if (!path.isAbsolute(workspacePath)) {
+        throw new PackagingError('Workspace path must be an absolute path.')
+    }
+
+    const relativePath = path.relative(RELEASES_DIR, workspacePath)
+
+    if (relativePath === "") {
+        throw new PackagingError(
+            "Cannot modify the release directory itself."
+        )
+    }
+
+    if (relativePath === ".." || relativePath.startsWith(`..${path.sep}`)) {
+        throw new PackagingError(
+            "Target is outside the release dir"
+        )
+    }
+
+    if (path.isAbsolute(relativePath)) {
+        throw new PackagingError(
+            "Target is outside the release dir"
+        )
+    }
+
+    if (relativePath.includes(path.sep)) {
+    throw new PackagingError(
+        'Target must be a direct child of the release directory'
+        )
+    }
+
+    const packageDirnameRegex = /^\.packaging-[0-9a-zA-Z]+$/
+
+    if (!packageDirnameRegex.test(path.basename(workspacePath))) {
+        throw new PackagingError(
+            `The name of the package dir does not match the expected structured. received: ${path.basename(workspacePath)}`
+        )
+    }
+}
+
+/**
+ * Performs diferent validation checks on the string paths of the
+ * source (temporaryArchivePath) and destination (publishedArchivePath). If any of them fails it throws
+ * an error for the specific type of failure.
+ * @param {String} temporaryArchivePath 
+ * @param {String} publishedArchivePath 
+ * @throws
+ */
 function validatePublicationPaths(temporaryArchivePath, publishedArchivePath) {
     if (typeof temporaryArchivePath !== 'string' || typeof publishedArchivePath !== 'string') {
         throw new PackagingError(`The paths must be of type 'string'.`)
@@ -237,6 +289,11 @@ function validatePublicationPaths(temporaryArchivePath, publishedArchivePath) {
     }
 }
 
+/**
+ * It renames 
+ * @param {String} temporaryArchive 
+ * @param {String} publishedArchive 
+ */
 function publishReleaseArchive(temporaryArchive, publishedArchive) {
     validatePublicationPaths(temporaryArchive, publishedArchive)
 
@@ -250,7 +307,39 @@ function publishReleaseArchive(temporaryArchive, publishedArchive) {
     }
 }
 
+function cleanupTemporaryWorkspace(workspacePath) {
+    validateTemporaryWorkspacePath(workspacePath)
 
+    let metadata
+    try {
+        metadata = fs.lstatSync(workspacePath)
+    } catch (error) {
+        if (error.code === 'ENOENT') {
+            return
+        }
+        throw new PackagingError(
+            'Metadata check of workspace faild.',
+             { cause: error}
+        )
+    }
+    
+
+    if (!metadata.isDirectory()) {
+        throw new PackagingError('The workspace path is not a directory')
+    }
+
+    try {
+        fs.rmSync(
+            workspacePath,
+            {
+                recursive: true,
+                force: true
+            }
+        )
+    } catch (error) {
+        throw new PackagingError(`Removal of workspace failed.`, { cause: error})
+    }
+}
 
 function main() {
 
@@ -259,8 +348,8 @@ function main() {
     validateExecutable(EXECUTABLE_PATH)
 
     const releaseName = constructReleaseName(releaseMetadata)
-    const targetDir = path.resolve(STAGING_ROOT, releaseName)
-    const releaseVersionDir = prepareVersionSpecificDir(targetDir, releaseName)
+    const stagingDir = path.resolve(STAGING_ROOT, releaseName)
+    const releaseVersionDir = prepareVersionSpecificDir(stagingDir, releaseName)
 
     copyReleaseFiles(EXECUTABLE_PATH, releaseVersionDir)
 
@@ -269,12 +358,10 @@ function main() {
     const tempWorkspace = createTemporaryWorkspace(RELEASES_DIR)
     const tempArchivePath = path.join(tempWorkspace, `${releaseName}.zip`)
 
-    const nonexistantPath = path.join(tempWorkspace, 'nonexistantDir')
     createReleaseArchive(releaseVersionDir, tempArchivePath)
     publishReleaseArchive(tempArchivePath, archiveDestinationPath)
 
     console.log(`\x1b[32mRelease archive published successfully.\x1b[0m`)
-
 
     displayReleaseMetadata(releaseMetadata)
 }
