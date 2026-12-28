@@ -2,6 +2,13 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from "node:fs"
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+
+// TEMPORARY IMPORTS
+import assert from 'node:assert/strict'
+import os from 'node:os'
+
+// --------------------------------------------------
 
 class PackagingError extends Error {
     constructor(message, options) {
@@ -197,16 +204,24 @@ function createTemporaryWorkspace(parentDir) {
 
 }
 
-function validateTemporaryWorkspacePath(workspacePath) {
+function validateTemporaryWorkspacePath(workspacePath, releasesDirPath) {
     if (typeof workspacePath !== 'string' || workspacePath.trim().length === 0) {
-        throw new PackagingError('Workspace path must not be an empty string.')
+        throw new PackagingError('Workspace path must be a nonempty string.')
+    }
+
+    if (typeof releasesDirPath !== 'string' || releasesDirPath.trim().length === 0) {
+        throw new PackagingError('Releases directory path must be a nonempty string.')
     }
 
     if (!path.isAbsolute(workspacePath)) {
         throw new PackagingError('Workspace path must be an absolute path.')
     }
 
-    const relativePath = path.relative(RELEASES_DIR, workspacePath)
+    if (!path.isAbsolute(releasesDirPath)) {
+        throw new PackagingError('Releases directory path must be an absolute path.')
+    }
+
+    const relativePath = path.relative(releasesDirPath, workspacePath)
 
     if (relativePath === "") {
         throw new PackagingError(
@@ -234,9 +249,11 @@ function validateTemporaryWorkspacePath(workspacePath) {
 
     const packageDirnameRegex = /^\.packaging-[0-9a-zA-Z]+$/
 
-    if (!packageDirnameRegex.test(path.basename(workspacePath))) {
+    const workspaceBasename = path.basename(workspacePath)
+
+    if (!packageDirnameRegex.test(workspaceBasename)) {
         throw new PackagingError(
-            `The name of the package dir does not match the expected structured. received: ${path.basename(workspacePath)}`
+            `The name of the package dir does not match the expected structure. received: ${workspaceBasename}`
         )
     }
 }
@@ -307,8 +324,8 @@ function publishReleaseArchive(temporaryArchive, publishedArchive) {
     }
 }
 
-function cleanupTemporaryWorkspace(workspacePath) {
-    validateTemporaryWorkspacePath(workspacePath)
+function cleanupTemporaryWorkspace(workspacePath, releasesDirPath) {
+    validateTemporaryWorkspacePath(workspacePath, releasesDirPath)
 
     let metadata
     try {
@@ -318,7 +335,7 @@ function cleanupTemporaryWorkspace(workspacePath) {
             return
         }
         throw new PackagingError(
-            'Metadata check of workspace faild.',
+            'Metadata check of workspace failed.',
              { cause: error}
         )
     }
@@ -356,11 +373,34 @@ function main() {
     const archiveDestinationPath = path.resolve(RELEASES_DIR, `${releaseName}.zip`)
 
     const tempWorkspace = createTemporaryWorkspace(RELEASES_DIR)
-    const tempArchivePath = path.join(tempWorkspace, `${releaseName}.zip`)
 
-    createReleaseArchive(releaseVersionDir, tempArchivePath)
-    publishReleaseArchive(tempArchivePath, archiveDestinationPath)
+    let operationError
+    let operationFailed = false
+    try {
+        const tempArchivePath = path.join(tempWorkspace, `${releaseName}.zip`)
 
+        createReleaseArchive(releaseVersionDir, tempArchivePath)
+        publishReleaseArchive(tempArchivePath, archiveDestinationPath)
+    } catch(error) {
+        operationError = error
+        operationFailed = true
+        throw error
+
+    }finally {
+        try {
+            cleanupTemporaryWorkspace(tempWorkspace, RELEASES_DIR)
+        } catch(cleanupError) {
+            if (operationFailed === false) {
+                throw cleanupError
+            } else {
+                throw new AggregateError(
+                    [operationError, cleanupError],
+                    'Packaging operation and workspace cleanup both failed.'
+                )
+            }
+        }    
+    }
+    
     console.log(`\x1b[32mRelease archive published successfully.\x1b[0m`)
 
     displayReleaseMetadata(releaseMetadata)
