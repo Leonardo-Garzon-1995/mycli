@@ -262,36 +262,36 @@ function validateTemporaryWorkspacePath(workspacePath, releasesDirPath) {
  * Performs diferent validation checks on the string paths of the
  * source (temporaryArchivePath) and destination (publishedArchivePath). If any of them fails it throws
  * an error for the specific type of failure.
- * @param {String} temporaryArchivePath 
+ * @param {String} temporaryArchivePath
  * @param {String} publishedArchivePath 
  * @throws
  */
-function validatePublicationPaths(temporaryArchivePath, publishedArchivePath) {
-    if (typeof temporaryArchivePath !== 'string' || typeof publishedArchivePath !== 'string') {
+function validatePublicationPaths(temporaryArtifactPath, publishedArtifactPath) {
+    if (typeof temporaryArtifactPath !== 'string' || typeof publishedArtifactPath !== 'string') {
         throw new PackagingError(`The paths must be of type 'string'.`)
     }
 
-    if (temporaryArchivePath.trim().length <= 0 || publishedArchivePath.trim().length <= 0) {
+    if (temporaryArtifactPath.trim().length <= 0 || publishedArtifactPath.trim().length <= 0) {
         throw new PackagingError('The paths must not be empty.')
     }
 
-    if (!path.isAbsolute(temporaryArchivePath)) {
-        throw new PackagingError(`The temporary archive path must be an absolute path. Receieved: ${temporaryArchivePath}`)
+    if (!path.isAbsolute(temporaryArtifactPath)) {
+        throw new PackagingError(`The temporary archive path must be an absolute path. Receieved: ${temporaryArtifactPath}`)
     }
-    if (!path.isAbsolute(publishedArchivePath)) {
-        throw new PackagingError(`The published archive path must be an absolute path. Received: ${publishedArchivePath}`)
+    if (!path.isAbsolute(publishedArtifactPath)) {
+        throw new PackagingError(`The published archive path must be an absolute path. Received: ${publishedArtifactPath}`)
     }
 
-    if (path.relative(temporaryArchivePath, publishedArchivePath) === "") {
+    if (path.relative(temporaryArtifactPath, publishedArtifactPath) === "") {
         throw new PackagingError(
-            `Both paths are equivalent.\n temporary archive path: ${temporaryArchivePath}\n published archive path: ${publishedArchivePath}`
+            `Both paths are equivalent.\n temporary archive path: ${temporaryArtifactPath}\n published archive path: ${publishedArtifactPath}`
         )
     }
 
     let sourceMetadata
 
     try {
-        sourceMetadata = fs.lstatSync(temporaryArchivePath)
+        sourceMetadata = fs.lstatSync(temporaryArtifactPath)
 
     } catch (error) {
         throw new PackagingError('Metadata check of source file failed.', {cause: error})
@@ -308,17 +308,17 @@ function validatePublicationPaths(temporaryArchivePath, publishedArchivePath) {
 
 /**
  * It renames 
- * @param {String} temporaryArchive 
- * @param {String} publishedArchive 
+ * @param {String} temporaryArtifact
+ * @param {String} publishedArtifact
  */
-function publishReleaseArchive(temporaryArchive, publishedArchive) {
-    validatePublicationPaths(temporaryArchive, publishedArchive)
+function publishReleaseArtifact(temporaryArtifact, publishedArtifact) {
+    validatePublicationPaths(temporaryArtifact, publishedArtifact)
 
     try {
-        fs.renameSync(temporaryArchive, publishedArchive)
+        fs.renameSync(temporaryArtifact, publishedArtifact)
     } catch (error) {
         throw new PackagingError(
-             `Failed to publish release archive at: ${publishedArchive}`,
+             `Failed to publish release archive at: ${publishedArtifact}`,
             { cause: error }
         )
     }
@@ -405,10 +405,10 @@ function main() {
     let operationError
     let operationFailed = false
     try {
-        const tempArchivePath = path.join(tempWorkspace, `${releaseName}.zip`)
+        const tempArtifactPath = path.join(tempWorkspace, `${releaseName}.zip`)
 
         createReleaseArchive(releaseVersionDir, tempArchivePath)
-        publishReleaseArchive(tempArchivePath, archiveDestinationPath)
+        publishReleaseArtifact(tempArtifactPath, archiveDestinationPath)
     } catch(error) {
         operationError = error
         operationFailed = true
