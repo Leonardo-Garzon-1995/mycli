@@ -358,6 +358,34 @@ function cleanupTemporaryWorkspace(workspacePath, releasesDirPath) {
     }
 }
 
+
+// CHECKSUM HASH integrity
+
+function calculateFileChecksum(filePath) {
+    try {
+        const dataBuffer = fs.readFileSync(filePath)
+
+        const checksumHash = createHash('sha256').update(dataBuffer).digest('hex')
+
+        return checksumHash
+    } catch(error) {
+        throw new PackagingError(
+            `The checksum calculation failed. File path: ${filePath}`,
+            {cause: error}
+        )
+    }
+}
+
+function writeChecksumFile(checksum, archiveName, checksumFilePath) {
+    const checksumRecord = `${checksum} *${archiveName}\n`
+
+    try {
+        fs.writeFileSync(checksumFilePath, checksumRecord, 'utf-8')
+    } catch(error) {
+        throw new PackagingError('failure writing the checksum file.', {cause: error})
+    }
+}
+
 function main() {
 
     const releaseMetadata = getReleaseMetadata()
