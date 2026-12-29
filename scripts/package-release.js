@@ -276,15 +276,15 @@ function validatePublicationPaths(temporaryArtifactPath, publishedArtifactPath) 
     }
 
     if (!path.isAbsolute(temporaryArtifactPath)) {
-        throw new PackagingError(`The temporary archive path must be an absolute path. Receieved: ${temporaryArtifactPath}`)
+        throw new PackagingError(`The temporary artifact path must be an absolute path. Receieved: ${temporaryArtifactPath}`)
     }
     if (!path.isAbsolute(publishedArtifactPath)) {
-        throw new PackagingError(`The published archive path must be an absolute path. Received: ${publishedArtifactPath}`)
+        throw new PackagingError(`The published artifact path must be an absolute path. Received: ${publishedArtifactPath}`)
     }
 
     if (path.relative(temporaryArtifactPath, publishedArtifactPath) === "") {
         throw new PackagingError(
-            `Both paths are equivalent.\n temporary archive path: ${temporaryArtifactPath}\n published archive path: ${publishedArtifactPath}`
+            `Both paths are equivalent.\n temporary artifact path: ${temporaryArtifactPath}\n published artifact path: ${publishedArtifactPath}`
         )
     }
 
@@ -307,7 +307,7 @@ function validatePublicationPaths(temporaryArtifactPath, publishedArtifactPath) 
 }
 
 /**
- * It renames 
+ * It renames the temporary artifact as a new published
  * @param {String} temporaryArtifact
  * @param {String} publishedArtifact
  */
@@ -318,7 +318,7 @@ function publishReleaseArtifact(temporaryArtifact, publishedArtifact) {
         fs.renameSync(temporaryArtifact, publishedArtifact)
     } catch (error) {
         throw new PackagingError(
-             `Failed to publish release archive at: ${publishedArtifact}`,
+             `Failed to publish release artifact at: ${publishedArtifact}`,
             { cause: error }
         )
     }
@@ -393,22 +393,32 @@ function main() {
     validateExecutable(EXECUTABLE_PATH)
 
     const releaseName = constructReleaseName(releaseMetadata)
+    const archiveName = `${releaseName}.zip`
+    const checksumName = `${archiveName}.sha256`
     const stagingDir = path.resolve(STAGING_ROOT, releaseName)
     const releaseVersionDir = prepareVersionSpecificDir(stagingDir, releaseName)
 
     copyReleaseFiles(EXECUTABLE_PATH, releaseVersionDir)
 
-    const archiveDestinationPath = path.resolve(RELEASES_DIR, `${releaseName}.zip`)
+    const archiveDestinationPath = path.resolve(RELEASES_DIR, archiveName)
+    const checksumDestinationPath = path.resolve(RELEASES_DIR, checksumName)
 
     const tempWorkspace = createTemporaryWorkspace(RELEASES_DIR)
 
     let operationError
     let operationFailed = false
+    let checksumHash
     try {
-        const tempArtifactPath = path.join(tempWorkspace, `${releaseName}.zip`)
+        const tempArtifactPath = path.join(tempWorkspace, archiveName)
 
-        createReleaseArchive(releaseVersionDir, tempArchivePath)
+        createReleaseArchive(releaseVersionDir, tempArtifactPath)
+
+        checksumHash = calculateFileChecksum(tempArtifactPath)
+        const tempChecksumPath = path.join(tempWorkspace, checksumName)
+        writeChecksumFile(checksumHash, archiveName, tempChecksumPath)
+
         publishReleaseArtifact(tempArtifactPath, archiveDestinationPath)
+        publishReleaseArtifact(tempChecksumPath, checksumDestinationPath)
     } catch(error) {
         operationError = error
         operationFailed = true
@@ -429,9 +439,16 @@ function main() {
         }    
     }
     
-    console.log(`\x1b[32mRelease archive published successfully.\x1b[0m`)
+    console.log(`\x1b[32mRelease archive and checksum file published successfully.\x1b[0m`)
+    console.log(`checksum hash: ${checksumHash}`)
 
     displayReleaseMetadata(releaseMetadata)
 }
 
-main()
+
+try {
+    main()
+} catch (error) {
+    console.error(error)
+    process.exitCode = 1
+}
